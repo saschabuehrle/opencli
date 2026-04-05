@@ -626,6 +626,31 @@ describe('postInstallMonorepoLifecycle', () => {
     expect(npmCalls[0][2]).toMatchObject({ cwd: repoDir });
     expect(npmCalls.some(([, , opts]) => opts?.cwd === subDir)).toBe(false);
   });
+
+  it('installs sub-plugin dependencies when plugin path is outside configured workspaces', () => {
+    fs.writeFileSync(path.join(repoDir, 'package.json'), JSON.stringify({
+      name: 'opencli-plugins',
+      private: true,
+      workspaces: ['plugins/*'],
+    }));
+
+    fs.writeFileSync(path.join(subDir, 'package.json'), JSON.stringify({
+      name: 'codehub',
+      dependencies: {
+        undici: '^7.0.0',
+      },
+    }));
+
+    _postInstallMonorepoLifecycle(repoDir, [subDir]);
+
+    const npmCalls = mockExecFileSync.mock.calls.filter(
+      ([cmd, args]) => cmd === 'npm' && Array.isArray(args) && args[0] === 'install',
+    );
+
+    expect(npmCalls).toHaveLength(2);
+    expect(npmCalls[0][2]).toMatchObject({ cwd: repoDir });
+    expect(npmCalls[1][2]).toMatchObject({ cwd: subDir });
+  });
 });
 
 describe('updateAllPlugins', () => {

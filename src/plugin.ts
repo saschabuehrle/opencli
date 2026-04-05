@@ -605,9 +605,59 @@ function postInstallLifecycle(pluginDir: string): void {
  */
 function postInstallMonorepoLifecycle(repoDir: string, pluginDirs: string[]): void {
   installDependencies(repoDir);
+  const workspacePatterns = readWorkspacePatterns(repoDir);
+
   for (const pluginDir of pluginDirs) {
+    if (shouldInstallPluginDependencies(repoDir, pluginDir, workspacePatterns)) {
+      installDependencies(pluginDir);
+    }
     finalizePluginRuntime(pluginDir);
   }
+}
+
+function readWorkspacePatterns(repoDir: string): string[] {
+  const pkgPath = path.join(repoDir, 'package.json');
+  if (!fs.existsSync(pkgPath)) return [];
+
+  try {
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8')) as {
+      workspaces?: string[] | { packages?: string[] };
+    };
+
+    if (Array.isArray(pkg.workspaces)) {
+      return pkg.workspaces.filter((entry): entry is string => typeof entry === 'string');
+    }
+
+    if (pkg.workspaces && Array.isArray(pkg.workspaces.packages)) {
+      return pkg.workspaces.packages.filter((entry): entry is string => typeof entry === 'string');
+    }
+  } catch {
+    return [];
+  }
+
+  return [];
+}
+
+function patternToRegex(pattern: string): RegExp {
+  const escaped = pattern.replace(/[-/\\^$+?.()|[\]{}]/g, '\\$&');
+  const withWildcards = escaped
+    .replace(/\\\*\\\*/g, '.*')
+    .replace(/\\\*/g, '[^/]*');
+  return new RegExp(`^${withWildcards}$`);
+}
+
+function shouldInstallPluginDependencies(
+  repoDir: string,
+  pluginDir: string,
+  workspacePatterns: string[],
+): boolean {
+  const pkgPath = path.join(pluginDir, 'package.json');
+  if (!fs.existsSync(pkgPath)) return false;
+
+  if (workspacePatterns.length === 0) return true;
+
+  const relativePath = path.relative(repoDir, pluginDir).replace(/\\/g, '/');
+  return !workspacePatterns.some((pattern) => patternToRegex(pattern).test(relativePath));
 }
 
 function ensureStandalonePluginReady(pluginDir: string): void {
