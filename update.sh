@@ -333,7 +333,7 @@ remove_old_kernels() {
         dnf|yum)
             log_info "Removing old kernels (RHEL/CentOS)"
             if command_exists package-cleanup; then
-                package-cleanup --oldkernels --count=$KEEP_KERNELS -y >> "$log_file" 2>&1
+                package-cleanup --oldkernels --count="$KEEP_KERNELS" -y >> "$log_file" 2>&1
             fi
             ;;
     esac
@@ -620,7 +620,8 @@ update_openpanel() {
     cd /root || return
     if [[ "$BETA" == "true" ]]; then 
         if [[ -f /root/.env ]]; then
-            local current_version=$(grep '^VERSION=' /root/.env | cut -d'"' -f2)
+            local current_version
+            current_version=$(grep '^VERSION=' /root/.env | cut -d'"' -f2)
             if [[ "$current_version" != *-beta ]]; then
                 sed -i "s/^VERSION=.*/VERSION=\"${current_version}-beta\"/" /root/.env
             fi
@@ -630,19 +631,39 @@ update_openpanel() {
 }
 
 update_openadmin() {
-    [[ "$1" == "--no-log" ]] && echo "Updating OpenAdmin" || log "Updating OpenAdmin"
+    if [[ "$1" == "--no-log" ]]; then
+        echo "Updating OpenAdmin"
+    else
+        log "Updating OpenAdmin"
+    fi
+
     if [[ -d /usr/local/admin ]]; then
         cd /usr/local/admin || return 
         current_branch=$(git rev-parse --abbrev-ref HEAD)
-        [[ "$1" == "--no-log" ]] && git fetch origin 2>&1 || git fetch origin 2>&1 | tee -a "$log_file"
-        [[ "$1" == "--no-log" ]] && git reset --hard origin/"$current_branch" 2>&1  || git reset --hard origin/"$current_branch" 2>&1 | tee -a "$log_file"
+
+        if [[ "$1" == "--no-log" ]]; then
+            git fetch origin 2>&1
+            git reset --hard origin/"$current_branch" 2>&1
+        else
+            git fetch origin 2>&1 | tee -a "$log_file"
+            git reset --hard origin/"$current_branch" 2>&1 | tee -a "$log_file"
+        fi
+
         latest_commit=$(git rev-parse origin/"$current_branch")
         current_commit=$(git rev-parse HEAD)
         if [[ "$current_commit" == "$latest_commit" ]]; then
-            [[ "$1" == "--no-log" ]] && echo "[✔] OpenAdmin is up-to-date" || log "[✔] OpenAdmin is up-to-date"
+            if [[ "$1" == "--no-log" ]]; then
+                echo "[✔] OpenAdmin is up-to-date"
+            else
+                log "[✔] OpenAdmin is up-to-date"
+            fi
         else
             message="OpenAdmin is NOT up-to-date - something is blocking update. Run: 'cd /usr/local/admin && git pull' and check for errors."
-            [[ "$1" == "--no-log" ]] && echo ${message} || log_error ${message}
+            if [[ "$1" == "--no-log" ]]; then
+                echo "$message"
+            else
+                log_error "$message"
+            fi
         fi
     fi
 }
@@ -651,32 +672,61 @@ update_openadmin() {
 restart_admin() {
     if systemctl is-active --quiet admin; then
         message="'OpenAdmin' service is running, restarting..."
-        [[ "$1" == "--no-log" ]] && echo $message || log $message
-        [[ "$1" == "--no-log" ]] && systemctl restart admin || systemctl restart admin 2>&1 | tee -a "$log_file"
+        if [[ "$1" == "--no-log" ]]; then
+            echo "$message"
+            systemctl restart admin
+        else
+            log "$message"
+            systemctl restart admin 2>&1 | tee -a "$log_file"
+        fi
     else
         message="[!] Service 'admin' is not running, skipping restart."
-        [[ "$1" == "--no-log" ]] && echo $message || echo $message | tee -a "$log_file"
+        if [[ "$1" == "--no-log" ]]; then
+            echo "$message"
+        else
+            echo "$message" | tee -a "$log_file"
+        fi
     fi
 }
 
 
 update_opencli() {    
     message="Updating OpenCLI"
-    [[ "$1" == "--no-log" ]] && echo $message || log $message
+    if [[ "$1" == "--no-log" ]]; then
+        echo "$message"
+    else
+        log "$message"
+    fi
+
     if [[ -d /usr/local/opencli ]]; then
         rm -f /usr/local/opencli/aliases.txt
         cd /usr/local/opencli || return 
         git reset --hard origin/main
-        [[ "$1" == "--no-log" ]] && git reset --hard origin/main 2>&1 || git reset --hard origin/main 2>&1 | tee -a "$log_file"
-        [[ "$1" == "--no-log" ]] && git pull 2>&1 || git pull 2>&1 | tee -a "$log_file"
+
+        if [[ "$1" == "--no-log" ]]; then
+            git reset --hard origin/main 2>&1
+            git pull 2>&1
+        else
+            git reset --hard origin/main 2>&1 | tee -a "$log_file"
+            git pull 2>&1 | tee -a "$log_file"
+        fi
+
         latest_commit=$(git rev-parse origin/main)
         current_commit=$(git rev-parse HEAD)
         if [[ "$current_commit" == "$latest_commit" ]]; then
             message="[✔] OpenCLI is up-to-date"
-            [[ "$1" == "--no-log" ]] && echo $message || log  $message
+            if [[ "$1" == "--no-log" ]]; then
+                echo "$message"
+            else
+                log "$message"
+            fi
         else
             message="OpenCLI is NOT up-to-date - something is blocking update. Run: 'cd /usr/local/opencli && git pull' and check for errors."
-            [[ "$1" == "--no-log" ]] && echo $message || log_error  $message
+            if [[ "$1" == "--no-log" ]]; then
+                echo "$message"
+            else
+                log_error "$message"
+            fi
         fi
     fi
 }
